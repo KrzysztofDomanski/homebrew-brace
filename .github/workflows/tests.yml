@@ -1,0 +1,39 @@
+name: tests
+
+# Pushes to other branches are tested through their pull request, so each
+# change runs once.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token. Actions are pinned to commit SHAs so a moved tag cannot
+# change what runs; the comment gives the release each SHA belongs to.
+permissions:
+  contents: read
+
+jobs:
+  formula:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # Tapping the checkout makes brew read this commit's formula under the
+      # name users install, instead of the copy on GitHub's default branch.
+      - name: Tap the checkout
+        run: brew tap KrzysztofDomanski/brace "$GITHUB_WORKSPACE"
+
+      - name: Style
+        run: brew style KrzysztofDomanski/brace
+
+      - name: Audit
+        run: brew audit --strict --formula KrzysztofDomanski/brace/brace
+
+      - name: Install
+        run: brew install --formula KrzysztofDomanski/brace/brace
+
+      - name: Test
+        run: brew test KrzysztofDomanski/brace/brace
