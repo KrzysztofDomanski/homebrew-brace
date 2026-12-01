@@ -11,7 +11,9 @@
 # Usage, from the root of a tap checkout:
 #   sh .github/scripts/check-formula.sh [SHA256SUMS]
 # Without an argument it downloads the release's SHA256SUMS. With one it reads
-# that file instead, so the check can be tried without network access.
+# that file instead, so the check can be tried without network access. The
+# version is compared with the formula in the commit before HEAD, so commit a
+# change before checking it locally.
 
 set -eu
 # Byte-wise matching, so [0-9] and [0-9a-f] match ASCII characters only.
@@ -87,16 +89,16 @@ main() {
     [ -f "$FORMULA" ] || fail "$FORMULA not found; run this from the root of the tap checkout"
     check_tracked_files
 
-    urls=$(sed -n 's/^ *url "\(.*\)"$/\1/p' "$FORMULA")
+    urls=$(urls_in <"$FORMULA")
     darwin_url=$(printf '%s\n' "$urls" | sed -n 1p)
     linux_url=$(printf '%s\n' "$urls" | sed -n 2p)
     [ -n "$darwin_url" ] || fail "$FORMULA has no line of the form: url \"...\""
 
-    # The version is checked before it goes into any URL, with the same rule
-    # as VERSION_PATTERN in brace's scripts/release_assets.py.
-    version=$(printf '%s\n' "$darwin_url" | sed -n 's|^.*/brace-\(.*\)-Darwin-arm64\.tar\.gz$|\1|p')
-    printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' ||
+    # The version is checked before it goes into any URL.
+    version=$(version_in_url "$darwin_url")
+    is_release_version "$version" ||
         fail "cannot read a version such as 0.1.1 from the first url, '$darwin_url'"
+    check_not_downgraded "$version"
 
     # The download host and owner are fixed here, not read from the formula,
     # so a url that points anywhere else fails.
@@ -143,6 +145,83 @@ $tracked
 expected exactly:
 $EXPECTED_FILES"
     fi
+
+    # Nothing here needs to be executable: CI runs this script with sh. A
+    # symlink (mode 120000) would make brew read whatever file it points at,
+    # and an executable bit is a change no reviewer looks for, so every file
+    # must be a plain 100644 file.
+    entries=$(git ls-files -s) || fail "git ls-files -s failed; its output above says why"
+    other_modes=$(printf '%s\n' "$entries" | awk '$1 != "100644"')
+    [ -z "$other_modes" ] || fail "every tracked file must have mode 100644, a plain file that is not executable; these do not:
+$other_modes"
+}
+
+# A formula for an older official release passes every other check, so a pull
+# request could move users back to a release with a known bug while the
+# version line is the only change a reviewer sees. The version must be at
+# least the one in the previous formula. For a pull request that is the base
+# branch, which GitHub makes the first parent of the merge commit it checks
+# out. For a push to main it is the commit before. Only a commit with no
+# parent, or a parent with no formula, has nothing to compare with; any other
+# failure to read the previous version fails the check. A deliberate downgrade
+# means editing this rule in the same pull request, where a reviewer sees it.
+check_not_downgraded() {
+    head_commit=$(git cat-file commit HEAD) || fail "cannot read the HEAD commit; the git output above says why"
+    # The commit object is read directly because a shallow clone hides the
+    # parents of its oldest commit from git rev-list. Only the header, up to
+    # the first empty line, counts, so a "parent" line in the message does not.
+    parent=$(printf '%s\n' "$head_commit" | sed -n '/^$/q; s/^parent //p' | sed -n 1p)
+    if [ -z "$parent" ]; then
+        printf 'HEAD is the first commit, so there is no earlier version to compare %s with\n' "$1"
+        return
+    fi
+
+    git cat-file -e "$parent^{commit}" 2>/dev/null ||
+        fail "the previous commit $parent is not in this clone, so the version cannot be compared with it; fetch it (fetch-depth: 2 in the workflow)"
+    listed=$(git ls-tree --name-only "$parent" -- "$FORMULA") ||
+        fail "cannot list the files of the previous commit $parent; the git output above says why"
+    if [ -z "$listed" ]; then
+        printf 'the previous commit %s has no %s, so there is no earlier version to compare %s with\n' "$parent" "$FORMULA" "$1"
+        return
+    fi
+
+    previous_formula=$(git show "$parent:$FORMULA") ||
+        fail "cannot read $FORMULA from the previous commit $parent; the git output above says why"
+    previous=$(version_in_url "$(printf '%s\n' "$previous_formula" | urls_in | sed -n 1p)")
+    is_release_version "$previous" ||
+        fail "cannot read the version of $FORMULA in the previous commit $parent, so it cannot be compared with $1"
+    if version_lower "$1" "$previous"; then
+        fail "$FORMULA goes from brace $previous back to $1; the version must be $previous or newer"
+    fi
+}
+
+urls_in() {
+    sed -n 's/^ *url "\(.*\)"$/\1/p'
+}
+
+version_in_url() {
+    printf '%s\n' "$1" | sed -n 's|^.*/brace-\(.*\)-Darwin-arm64\.tar\.gz$|\1|p'
+}
+
+# The same rule as VERSION_PATTERN in brace's scripts/release_assets.py.
+is_release_version() {
+    printf '%s\n' "$1" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'
+}
+
+# Succeeds when release version $1 is lower than $2. Each part is compared as
+# a number, so 0.10.0 is newer than 0.9.0. Comparing by length once leading
+# zeros are dropped, then byte by byte, stays exact for numbers of any size.
+version_lower() {
+    awk -v a="$1" -v b="$2" 'BEGIN {
+        split(a, x, "."); split(b, y, ".")
+        for (i = 1; i <= 3; i++) {
+            p = x[i] ""; q = y[i] ""
+            sub(/^0+/, "", p); sub(/^0+/, "", q)
+            if (length(p) != length(q)) exit !(length(p) < length(q))
+            if (p != q) exit !(p < q)
+        }
+        exit 1
+    }'
 }
 
 check_url() {
@@ -167,7 +246,7 @@ release_digest() {
         'NF == 2 && $2 == name && length($1) == 64 && $1 ~ /^[0-9a-f]+$/ { print $1 }' "$1") ||
         fail "could not read $1"
     case $digests in
-    '') fail "SHA256SUMS has no sha256 line for $2" ;;
+    '') fail "SHA256SUMS has no valid SHA-256 digest for $2" ;;
     *"
 "*) fail "SHA256SUMS lists $2 more than once" ;;
     esac

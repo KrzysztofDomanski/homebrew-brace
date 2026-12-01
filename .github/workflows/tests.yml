@@ -23,8 +23,13 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
+      # Two commits, so check-formula.sh can read the formula from before
+      # this change: GitHub's merge commit for a pull request has the base
+      # branch as its first parent, and a push's parent is the previous
+      # commit on main.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       # brew style, audit, install and test all pass for a formula that

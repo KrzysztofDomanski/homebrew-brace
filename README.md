@@ -52,12 +52,13 @@ Every push to `main` and every pull request runs `.github/workflows/tests.yml` o
 
 - Both `url` lines point at the brace release named by the version, on github.com under `KrzysztofDomanski/brace`.
 - Both `sha256` values match the release's `SHA256SUMS`, which it downloads.
+- The version is the same as or newer than the one in the previous formula: the base branch for a pull request, the commit before for a push to `main`. Each part of the version is compared as a number. Only the first commit, or one whose parent has no formula, skips this.
 - The rest of the formula is the same, line for line, as the template in the script. An added `system` call, `post_install` block or `resource` fails.
-- The repository holds only the files listed in the script.
+- The repository holds only the files listed in the script, and each has mode 100644: no symlinks and no executable files.
 
 Any other change to the formula, such as a new macOS minimum after `MACOSX_DEPLOYMENT_TARGET` is raised in brace's `release.yml`, needs the same change to the template in the same commit. A pull request can also edit the script or the workflow, so read every change under `.github/` in full.
 
-To run the check locally, from the root of this repository:
+To run the check locally, from the root of this repository, after committing the change (the version is compared with the commit before `HEAD`):
 
 ```sh
 sh .github/scripts/check-formula.sh            # downloads SHA256SUMS
