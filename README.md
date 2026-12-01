@@ -27,10 +27,10 @@ brew untap KrzysztofDomanski/brace
 
 | System | CPU | Notes |
 |---|---|---|
-| macOS | arm64 (Apple Silicon) | Needs macOS 26 or newer, because 0.1.0 was built on GitHub's `macos-latest` runner with no minimum macOS version set |
+| macOS | arm64 (Apple Silicon) | Needs macOS 13 (Ventura) or newer |
 | Linux | x86_64 | Needs glibc 2.39 or newer |
 
-On an Intel Mac, `brew install` stops before downloading anything and says the arm64 architecture is required. On Linux arm64 it says the same about x86_64. On those machines, [build brace from source](https://github.com/KrzysztofDomanski/brace#from-source). On Windows, install brace with [Scoop](https://github.com/KrzysztofDomanski/scoop-brace) or brace's `install.ps1`.
+On an Intel Mac, `brew install` stops before downloading anything and says the arm64 architecture is required. On Linux arm64 it says the same about x86_64. On macOS 12 or older, it stops and says the formula does not run on macOS versions older than Ventura. On those machines, [build brace from source](https://github.com/KrzysztofDomanski/brace#from-source). On Windows, install brace with [Scoop](https://github.com/KrzysztofDomanski/scoop-brace) or brace's `install.ps1`.
 
 ## How the formula is updated
 
