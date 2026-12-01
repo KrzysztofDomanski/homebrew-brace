@@ -40,6 +40,11 @@ jobs:
       - name: Tap the checkout
         run: brew tap KrzysztofDomanski/brace "$GITHUB_WORKSPACE"
 
+      # Homebrew 6 refuses to load formulae from an untrusted tap, and audit
+      # runs before install, which would otherwise grant the trust.
+      - name: Trust the formula
+        run: brew trust --formula KrzysztofDomanski/brace/brace
+
       - name: Style
         run: brew style KrzysztofDomanski/brace
 

@@ -10,6 +10,12 @@ brew install KrzysztofDomanski/brace/brace
 
 This taps the repository and installs the release archive for your machine. Homebrew checks the archive against the formula's sha256, which is copied from the release's `SHA256SUMS`. Run `brace --version` to check the install.
 
+Installing by the full name also tells Homebrew to trust this one formula. To install by the short name after tapping, trust the formula first:
+
+```sh
+brew tap KrzysztofDomanski/brace && brew trust --formula KrzysztofDomanski/brace/brace && brew install brace
+```
+
 ## Upgrade
 
 ```sh
@@ -42,7 +48,7 @@ python scripts/update_packages.py --version X.Y.Z --tap ../homebrew-brace
 
 It downloads the release's `SHA256SUMS` and rewrites the `url` and `sha256` lines for both archives (macOS arm64 and Linux x86_64). Nothing else in the file changes. It does not run git, so review the change with `git -C ../homebrew-brace diff`, then commit and push it.
 
-Every push to `main` and every pull request runs `.github/workflows/tests.yml` on macOS. It first runs `.github/scripts/check-formula.sh`, then `brew style`, `brew audit --strict`, `brew install` and `brew test`. The brew steps pass for a formula that downloads from any host with a matching hash, so the script checks what they do not:
+Every push to `main` and every pull request runs `.github/workflows/tests.yml` on macOS. It first runs `.github/scripts/check-formula.sh`, then trusts the formula with `brew trust --formula` and runs `brew style`, `brew audit --strict`, `brew install` and `brew test`. The brew steps pass for a formula that downloads from any host with a matching hash, so the script checks what they do not:
 
 - Both `url` lines point at the brace release named by the version, on github.com under `KrzysztofDomanski/brace`.
 - Both `sha256` values match the release's `SHA256SUMS`, which it downloads.
