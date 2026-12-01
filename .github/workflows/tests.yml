@@ -8,7 +8,7 @@ on:
   pull_request:
 
 # Read-only token. Actions are pinned to commit SHAs so a moved tag cannot
-# change what runs; the comment gives the release each SHA belongs to.
+# change what runs; the trailing comment on each `uses:` line names the release.
 permissions:
   contents: read
 
@@ -16,6 +16,12 @@ jobs:
   formula:
     runs-on: macos-latest
     timeout-minutes: 20
+    # Auto-update would fetch homebrew/core before every brew command, which is
+    # slow and makes the run depend on that day's core; the runner's brew is
+    # enough. Cleanup only frees space on a runner that is thrown away anyway.
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
