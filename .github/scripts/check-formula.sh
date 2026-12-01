@@ -42,7 +42,7 @@ README.md'
 # the same commit.
 TEMPLATE=$(cat <<'EOF'
 class Brace < Formula
-  desc "Cargo-style command-line front end for CMake projects"
+  desc "Command-line front end for CMake projects"
   homepage "https://github.com/KrzysztofDomanski/brace"
   url "https://github.com/KrzysztofDomanski/brace/releases/download/v@VERSION@/brace-@VERSION@-Darwin-arm64.tar.gz"
   sha256 "@DARWIN_SHA256@"

@@ -1,5 +1,5 @@
 class Brace < Formula
-  desc "Cargo-style command-line front end for CMake projects"
+  desc "Command-line front end for CMake projects"
   homepage "https://github.com/KrzysztofDomanski/brace"
   url "https://github.com/KrzysztofDomanski/brace/releases/download/v0.1.1/brace-0.1.1-Darwin-arm64.tar.gz"
   sha256 "d9d63ba8d6b69f4cc8f65b39e012f8944dc5a3c96c369d7cddcd1c6096655234"
