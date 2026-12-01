@@ -27,6 +27,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # brew style, audit, install and test all pass for a formula that
+      # downloads from another host with a matching hash, or that runs extra
+      # commands. This step fails on anything but the formula
+      # update_packages.py writes for an official release. brew installs
+      # from the tap's latest commit only, so that commit is the one checked.
+      - name: Check the formula against the official release
+        run: sh .github/scripts/check-formula.sh
+
       # Tapping the checkout makes brew read this commit's formula under the
       # name users install, instead of the copy on GitHub's default branch.
       - name: Tap the checkout

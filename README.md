@@ -42,7 +42,44 @@ python scripts/update_packages.py --version X.Y.Z --tap ../homebrew-brace
 
 It downloads the release's `SHA256SUMS` and rewrites the `url` and `sha256` lines for both archives (macOS arm64 and Linux x86_64). Nothing else in the file changes. It does not run git, so review the change with `git -C ../homebrew-brace diff`, then commit and push it.
 
-Every push to `main` and every pull request runs `.github/workflows/tests.yml` on macOS: `brew style`, `brew audit --strict`, `brew install` and `brew test`.
+Every push to `main` and every pull request runs `.github/workflows/tests.yml` on macOS. It first runs `.github/scripts/check-formula.sh`, then `brew style`, `brew audit --strict`, `brew install` and `brew test`. The brew steps pass for a formula that downloads from any host with a matching hash, so the script checks what they do not:
+
+- Both `url` lines point at the brace release named by the version, on github.com under `KrzysztofDomanski/brace`.
+- Both `sha256` values match the release's `SHA256SUMS`, which it downloads.
+- The rest of the formula is the same, line for line, as the template in the script. An added `system` call, `post_install` block or `resource` fails.
+- The repository holds only the files listed in the script.
+
+Any other change to the formula, such as a new macOS minimum after `MACOSX_DEPLOYMENT_TARGET` is raised in brace's `release.yml`, needs the same change to the template in the same commit. A pull request can also edit the script or the workflow, so read every change under `.github/` in full.
+
+To run the check locally, from the root of this repository:
+
+```sh
+sh .github/scripts/check-formula.sh            # downloads SHA256SUMS
+sh .github/scripts/check-formula.sh SHA256SUMS # reads a local copy
+```
+
+## GitHub settings
+
+Apply these by hand when the repository is published on GitHub.
+
+1. Ruleset on `main` (Settings, Rules, Rulesets, target the default branch):
+   - Restrict deletions.
+   - Block force pushes, with only the owner on the bypass list.
+   - Require a pull request before merging. Let the owner bypass this if `update_packages.py` changes are pushed straight to `main`.
+   - Require the `formula` status check to pass, and turn on "Require branches to be up to date before merging".
+   - Require linear history.
+2. Pull requests (Settings, General):
+   - Allow only squash merging. Turn off merge commits and rebase merging.
+   - Turn on "Always suggest updating pull request branches".
+   - Turn on "Automatically delete head branches", so `main` stays the only branch.
+3. Actions (Settings, Actions, General):
+   - Require approval to run fork pull request workflows for all outside contributors.
+   - Set workflow permissions to "Read repository contents and packages permissions".
+   - Leave "Allow GitHub Actions to create and approve pull requests" off.
+   - If the option is offered, require actions to be pinned to a full-length commit SHA. The workflow already does this.
+4. Security: turn on private vulnerability reporting.
+
+Squash merging puts each pull request on `main` as one commit with the files the `formula` check tested, so `main` never holds a half-finished commit from inside a pull request that no check ran on.
 
 ## License
 
