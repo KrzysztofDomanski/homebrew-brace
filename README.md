@@ -34,13 +34,13 @@ It rewrites only the two `url` and `sha256` pairs (macOS arm64, Linux x86_64) in
 `.github/workflows/tests.yml` runs on macOS for pushes to `main` and pull requests: `.github/scripts/check-formula.sh`, then `brew trust --formula`, `brew style`, `brew audit --strict`, `brew install` and `brew test`. The script fails unless:
 
 - both `url` lines point at the release the version names, under github.com/KrzysztofDomanski/brace, and both `sha256` values match its `SHA256SUMS`;
-- the version is at least the previous formula's, compared part by part as numbers. "Previous" is the base branch for a pull request and only the commit before for a push to `main`, so a multi-commit push or a merge pushed straight to `main` can slip past. A first commit, or one whose parent has no formula, skips this;
+- the version is at least the previous formula's, compared part by part as numbers. "Previous" is the base branch for a pull request; for a push to `main` it is both the commit before and the commit `main` pointed to before the push, so a multi-commit push or a merge cannot end lower than `main` was. A first commit, a push that creates the branch, or a compared commit with no formula skips that comparison;
 - every other line matches the script's template (so no added `system`, `post_install` or `resource`);
 - the repo holds only the listed files, each mode 100644 (no symlinks or executables).
 
 Other formula changes, such as a new macOS minimum after `MACOSX_DEPLOYMENT_TARGET` changes in brace's `release.yml`, need the template changed in the same commit. Pull requests can edit the script and workflow too, so read every `.github/` change in full.
 
-Locally, after committing (it compares with the commit before `HEAD`):
+Locally, after committing (it compares with the commit before `HEAD`; set `EVENT_NAME=push` and `PUSH_BEFORE_SHA=$(git rev-parse origin/main)` to also compare with `origin/main`):
 
 ```sh
 sh .github/scripts/check-formula.sh            # downloads SHA256SUMS

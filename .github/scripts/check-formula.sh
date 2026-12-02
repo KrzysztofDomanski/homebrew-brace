@@ -13,7 +13,8 @@
 # Without an argument it downloads the release's SHA256SUMS. With one it reads
 # that file instead, so the check can be tried without network access. The
 # version is compared with the formula in the commit before HEAD, so commit a
-# change before checking it locally.
+# change before checking it locally. With EVENT_NAME=push it is also compared
+# with the formula in PUSH_BEFORE_SHA, as tests.yml sets them for a push.
 
 set -eu
 # Byte-wise matching, so [0-9] and [0-9a-f] match ASCII characters only.
@@ -157,14 +158,17 @@ $other_modes"
 }
 
 # A formula for an older official release passes every other check, so a pull
-# request could move users back to a release with a known bug while the
-# version line is the only change a reviewer sees. The version must be at
-# least the one in the previous formula. For a pull request that is the base
-# branch, which GitHub makes the first parent of the merge commit it checks
-# out. For a push to main it is the commit before. Only a commit with no
-# parent, or a parent with no formula, has nothing to compare with; any other
-# failure to read the previous version fails the check. A deliberate downgrade
-# means editing this rule in the same pull request, where a reviewer sees it.
+# request could move users back to a release with a known bug while the version
+# line is the only change a reviewer sees. The version must be at least the one
+# in the previous formula. For a pull request that is the base branch, which
+# GitHub makes the first parent of the merge commit it checks out. For a push to
+# main it is both the commit before HEAD and the commit main pointed to before
+# the push, so a push of several commits, or a merge whose first parent is old,
+# cannot end lower than main was. Only a commit with no parent, a push that
+# creates the branch, or a compared commit with no formula, has nothing to
+# compare with; any other failure to read a previous version fails the check. A
+# deliberate downgrade means editing this rule in the same pull request, where a
+# reviewer sees it.
 check_not_downgraded() {
     head_commit=$(git cat-file commit HEAD) || fail "cannot read the HEAD commit; the git output above says why"
     # The commit object is read directly because a shallow clone hides the
@@ -173,25 +177,48 @@ check_not_downgraded() {
     parent=$(printf '%s\n' "$head_commit" | sed -n '/^$/q; s/^parent //p' | sed -n 1p)
     if [ -z "$parent" ]; then
         printf 'HEAD is the first commit, so there is no earlier version to compare %s with\n' "$1"
+    else
+        check_not_lower_than "$1" "$parent" "the previous commit"
+    fi
+    if [ "${EVENT_NAME:-}" = push ]; then
+        check_not_lower_than_push_base "$1"
+    fi
+}
+
+# PUSH_BEFORE_SHA is the commit main pointed to before the push. It is empty,
+# or all zeros, for a push that creates the branch.
+check_not_lower_than_push_base() {
+    before=${PUSH_BEFORE_SHA:-}
+    if [ -z "$before" ] || [ "$before" = 0000000000000000000000000000000000000000 ]; then
+        printf 'this push creates the branch, so only the previous commit is compared with %s\n' "$1"
         return
     fi
+    # The length check stops a value of several lines, which grep -x would
+    # match line by line.
+    { [ ${#before} -eq 40 ] && printf '%s\n' "$before" | grep -Eqx '[0-9a-f]{40}'; } ||
+        fail "PUSH_BEFORE_SHA is '$before', expected a commit SHA of 40 lower-case hex digits"
+    check_not_lower_than "$1" "$before" "main before this push, commit"
+}
 
-    git cat-file -e "$parent^{commit}" 2>/dev/null ||
-        fail "the previous commit $parent is not in this clone, so the version cannot be compared with it; fetch it (fetch-depth: 2 in the workflow)"
-    listed=$(git ls-tree --name-only "$parent" -- "$FORMULA") ||
-        fail "cannot list the files of the previous commit $parent; the git output above says why"
+# Fails if version $1 is lower than the formula's in commit $2, which $3 names
+# in messages. Passes if that commit has no formula.
+check_not_lower_than() {
+    git cat-file -e "$2^{commit}" 2>/dev/null ||
+        fail "$3 $2 is not in this clone, so the version cannot be compared with it; fetch it (fetch-depth: 0 in the workflow)"
+    listed=$(git ls-tree --name-only "$2" -- "$FORMULA") ||
+        fail "cannot list the files of $3 $2; the git output above says why"
     if [ -z "$listed" ]; then
-        printf 'the previous commit %s has no %s, so there is no earlier version to compare %s with\n' "$parent" "$FORMULA" "$1"
+        printf '%s %s has no %s, so there is no earlier version to compare %s with\n' "$3" "$2" "$FORMULA" "$1"
         return
     fi
 
-    previous_formula=$(git show "$parent:$FORMULA") ||
-        fail "cannot read $FORMULA from the previous commit $parent; the git output above says why"
+    previous_formula=$(git show "$2:$FORMULA") ||
+        fail "cannot read $FORMULA from $3 $2; the git output above says why"
     previous=$(version_in_url "$(printf '%s\n' "$previous_formula" | urls_in | sed -n 1p)")
     is_release_version "$previous" ||
-        fail "cannot read the version of $FORMULA in the previous commit $parent, so it cannot be compared with $1"
+        fail "cannot read the version of $FORMULA in $3 $2, so it cannot be compared with $1"
     if version_lower "$1" "$previous"; then
-        fail "$FORMULA goes from brace $previous back to $1; the version must be $previous or newer"
+        fail "$FORMULA goes from brace $previous in $3 $2 back to $1; the version must be $previous or newer"
     fi
 }
 
